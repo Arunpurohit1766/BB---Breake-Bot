@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>BB — Break Bot | Autonomous AI Security Lab</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/bb-logo.svg">
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body class="bg-canvas text-primary antialiased">
+  <a href="#app-main" class="skip-link">Skip to workspace content</a>
+
+  <div id="app-shell" class="app-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+
+    <aside id="app-sidebar" class="sidebar" aria-label="Primary navigation">
+      <!-- Populated dynamically by js/components/sidebar.js -->
+    </aside>
+
+    <div class="workspace-column">
+      <header id="app-header" class="topbar" aria-label="Workspace status and actions">
+        <!-- Populated dynamically by js/components/header.js -->
+      </header>
+
+      <main id="app-main" class="main-content" tabindex="-1">
+        <div class="loading-boot">
+          <div class="skeleton skeleton-title"></div>
+          <div class="grid-kpi">
+            <div class="skeleton skeleton-card"></div>
+            <div class="skeleton skeleton-card"></div>
+            <div class="skeleton skeleton-card"></div>
+            <div class="skeleton skeleton-card"></div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="false"></div>
+  <div id="modal-root" class="modal-root"></div>
+
+  <noscript>
+    <div class="noscript-banner">
+      JavaScript is required to run the BB Security Lab interactive console.
+    </div>
+  </noscript>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
