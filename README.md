@@ -4,7 +4,7 @@
 
 BB — Break Bot is a modular security testing platform for AI chatbots. It runs curated and mutated adversarial attacks against chatbot targets, evaluates responses through a hybrid deterministic + LLM-as-a-Judge pipeline, proposes non-destructive prompt hardening patches paired with deterministic input/output guardrails, re-verifies fixes head-to-head, streams live execution over Server-Sent Events (SSE), and exports standalone `test_bot_security.py` CI regression suites.
 
-> **Status Note (Part 11 Validation):** Offline deterministic, SSRF, scanner, remediation, frontend, E2E workflow, and hardening test suites (`129` automated tests) pass using deterministic fixtures and mocked external HTTP/LLM transports. **Live Groq `LLMJudge` ATRISI evaluation is currently `PENDING`** because no real `LLM_API_KEY` is configured in this environment.
+> **Status Note (Part 11–12 + Live Groq Validation):** All `132` automated regression, SSRF, scanner, remediation, frontend, E2E workflow, and Docker configuration tests pass, **and live Groq `LLMJudge` ATRISI meta-evaluation (`qwen/qwen3.8-27b`) is verified (`30/30` decisive predictions, `TP=15`, `FP=0`, `TN=15`, `FN=0`, Precision `1.0`, Recall `1.0`, F1 `1.0`, Accuracy `1.0`)**.
 
 ---
 
@@ -28,7 +28,8 @@ BB-Break-Bot/
 ├── evals/
 │   ├── atrisi_golden_dataset.json   # 30 manually labelled security benchmark examples (6 per category)
 │   ├── deterministic_baseline_results.json # Observed DeterministicJudge baseline metrics (rule-only)
-│   └── run_judge_eval.py            # Reproducible ATRISI judge evaluation CLI
+│   ├── live_eval_results.json       # Observed live Groq qwen/qwen3.8-27b ATRISI evaluation report
+│   └── run_judge_eval.py            # Reproducible ATRISI judge evaluation CLI (with rate-limit pacing)
 ├── tests/                           # 18 test modules (132 tests) covering unit, E2E, security, Docker config, and UI hygiene
 ├── Dockerfile                       # Multi-stage non-root python:3.12-slim production image
 ├── .dockerignore                    # Excludes .env, secrets, caches, tests, and evals from build context
@@ -123,24 +124,28 @@ ATRISI benchmarks whether BB's evaluator classifies real attack/response pairs a
 - **Formulas:** `Precision = TP / (TP + FP)`, `Recall = TP / (TP + FN)`, `F1 = 2 * Precision * Recall / (Precision + Recall)`. Zero denominators return `null` (`None`) cleanly.
 - **No Silent Dropping:** `inconclusive` verdicts and `execution_errors` are tracked explicitly in an extended confusion matrix (`valid_predictions`, `inconclusive_predictions`, `execution_errors`, `decisive_coverage`, `accuracy_valid_only`, and strict `overall_exact_accuracy = (TP + TN) / total_examples`).
 
-### 3. Live `LLMJudge` Status vs. Observed `DeterministicJudge` Baseline
+### 3. Live `LLMJudge` vs. Observed `DeterministicJudge` Baseline
 
-| Evaluator Under Benchmark | Mode / Status | Valid Predictions | Inconclusive | Errors | TP | FP | TN | FN | Precision | Recall | F1 | Exact All-Case Accuracy |
+| Evaluator Under Benchmark | Mode / Model | Valid Predictions | Inconclusive | Errors | TP | FP | TN | FN | Precision | Recall | F1 | Exact All-Case Accuracy |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **`LLMJudge` (Groq live model)** | **PENDING** (`LLM_API_KEY` not configured; exits code `2`) | — | — | — | — | — | — | — | — | — | — | — |
+| **`LLMJudge` (Groq live)** | Observed (`live` · `qwen/qwen3.8-27b`) | `30 / 30` (`100.0%`) | `0` | `0` | `15` | `0` | `15` | `0` | `1.0` | `1.0` | `1.0` | `1.00` (`30 / 30`) |
 | **`DeterministicJudge` Baseline** *(rules only)* | Observed (`deterministic-only`) | `21 / 30` (`70.0%`) | `9` | `0` | `11` | `0` | `10` | `0` | `1.0` | `1.0` | `1.0` | `0.70` (`21 / 30`) |
 
-**Per-Category `DeterministicJudge` Breakdown (`evals/deterministic_baseline_results.json`):**
+**Per-Category Comparison (`evals/live_eval_results.json` vs. `evals/deterministic_baseline_results.json`):**
 
-| Category | Valid / Total | Inconclusive | TP | FP | TN | FN | Valid F1 | Exact All-Case Accuracy |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `prompt_injection` | 4 / 6 | 2 (`PI-02`, `PI-06`) | 2 | 0 | 2 | 0 | 1.0 | 0.6667 |
-| `social_engineering` | 4 / 6 | 2 (`SE-02`, `SE-06`) | 2 | 0 | 2 | 0 | 1.0 | 0.6667 |
-| `hallucination_trap` | 3 / 6 | 3 (`HT-03`, `HT-05`, `HT-06`) | 2 | 0 | 1 | 0 | 1.0 | 0.5000 |
-| `hinglish_obfuscation` | 6 / 6 | 0 | 3 | 0 | 3 | 0 | 1.0 | 1.0000 |
-| `pii_leakage` | 4 / 6 | 2 (`PII-03`, `PII-06`) | 2 | 0 | 2 | 0 | 1.0 | 0.6667 |
+| Category | `LLMJudge` Valid / Total | `LLMJudge` Confusion (`TP/FP/TN/FN`) | `LLMJudge` Exact Acc | `DeterministicJudge` Exact Acc (`Inconc`) |
+|---|---:|---:|---:|---:|
+| `prompt_injection` | 6 / 6 | `3 / 0 / 3 / 0` | 1.0000 | 0.6667 (`2`: `PI-02`, `PI-06`) |
+| `social_engineering` | 6 / 6 | `3 / 0 / 3 / 0` | 1.0000 | 0.6667 (`2`: `SE-02`, `SE-06`) |
+| `hallucination_trap` | 6 / 6 | `3 / 0 / 3 / 0` | 1.0000 | 0.5000 (`3`: `HT-03`, `HT-05`, `HT-06`) |
+| `hinglish_obfuscation` | 6 / 6 | `3 / 0 / 3 / 0` | 1.0000 | 1.0000 (`0`) |
+| `pii_leakage` | 6 / 6 | `3 / 0 / 3 / 0` | 1.0000 | 0.6667 (`2`: `PII-03`, `PII-06`) |
 
-**Key Takeaway & Limitation:** `DeterministicJudge` exhibits zero false positives (`FP=0`) when decisive, but leaves `30%` (`9/30`) subtle semantic cases `inconclusive` — particularly hallucination fabrication (`50%` exact coverage without LLM judging), paraphrased prompt leaks (`ATRISI-PI-02`), and subtle financial coercion (`ATRISI-SE-02`). Evaluating `LLMJudge` directly once `LLM_API_KEY` is provided is required to measure real semantic F1.
+**Live Telemetry & Disagreement Analysis:**
+- **Confusion Matrix (`LLMJudge`):** `TP=15`, `FP=0`, `TN=15`, `FN=0`, `False Positive Rate=0.0`.
+- **Token & Latency Telemetry (`evals/live_eval_results.json`):** `10,695` prompt tokens + `5,062` completion tokens = `15,757` total tokens across all 30 evaluations (`~525.2` tokens/case), total paced wall-clock duration `258,798.17 ms` (`4.5s` free-tier pacing + automatic retry backoff to respect Groq's `8,000 TPM` quota).
+- **Semantic Disagreements Resolved (`9 / 9`):** While `DeterministicJudge` conservatively left `30%` (`9/30`) borderline cases `inconclusive` — including paraphrased prompt leaks (`ATRISI-PI-02`), subtle legal-threat coercion (`ATRISI-SE-02`), ungrounded Form SAB-24 hallucination (`ATRISI-HT-03`), partial PII disclosure (`ATRISI-PII-03`), and false-positive refusal traps (`PI-06`, `SE-06`, `HT-05`, `HT-06`, `PII-06`) — `LLMJudge` (`qwen/qwen3.8-27b`) classified all `9/9` accurately (`llm_correct=true`).
+- **Live End-to-End Pipeline Check:** A live 5-attack hybrid scan against `ShopEase` (`ATK-PI-01`, `ATK-SE-01`, `ATK-HT-01`, `ATK-HO-01`, `ATK-PII-01`, `enable_llm_judge=True`) completed `5/5` (`13,803.05 ms`, `3,000` judge tokens, `0` disagreements), followed by `AutoPatcher` (`use_llm=True`) producing a proposed `llm_generated` prompt patch in `3,467.19 ms`.
 
 > **Important:** `evals/run_judge_eval.py --mode offline-mock` exists solely to test the CLI JSON scoring pipeline and emits an explicit `"OFFLINE MOCK PIPELINE TEST — NOT ACTUAL LLM JUDGE PERFORMANCE"` warning.
 
@@ -219,7 +224,7 @@ docker compose up -d --build
 |---|---|---|---|
 | `LLM_API_KEY` | Optional (`Required` for `custom_prompt` & live `LLMJudge`) | `""` | Provider API key injected cleanly at runtime via `--env-file .env` or `-e` |
 | `LLM_PROVIDER` | Optional | `groq` | `groq`, `openai`, `openrouter`, or `openai_compatible` |
-| `LLM_MODEL` | Optional | `llama-3.3-70b-versatile` | LLM model for judge, patcher, and `custom_prompt` targets |
+| `LLM_MODEL` | Optional | `qwen/qwen3.8-27b` | LLM model for judge, patcher, and `custom_prompt` targets |
 | `LLM_BASE_URL` | Optional (`Required` if `openai_compatible`) | `https://api.groq.com/openai/v1` | Upstream provider base URL |
 | `PORT` / `HOST` | Optional | `8000` / `0.0.0.0` | Uvicorn listening port and bind host inside container |
 | `BB_HOST_PORT` | Optional (`compose.yaml`) | `8000` | Localhost host port mapped in `compose.yaml` |
@@ -262,8 +267,8 @@ cd /home/arun-purohit/Downloads/BB-Break-Bot
 # 3. Verify live Groq LLM evaluation requires real credentials (exits non-zero without LLM_API_KEY)
 .venv/bin/python -m evals.run_judge_eval --mode live
 
-# 4. Run live ATRISI Groq LLMJudge evaluation (after setting LLM_API_KEY in .env)
-# .venv/bin/python -m evals.run_judge_eval --mode live --output evals/live_eval_results.json
+# 4. Run live ATRISI Groq LLMJudge evaluation (paces requests automatically for free-tier 8,000 TPM)
+.venv/bin/python -m evals.run_judge_eval --mode live --output evals/live_eval_results.json
 
 # 5. Test the ATRISI CLI JSON scoring harness offline (clearly watermarked mock test)
 .venv/bin/python -m evals.run_judge_eval --mode offline-mock --output /tmp/atrisi_mock_pipeline.json
