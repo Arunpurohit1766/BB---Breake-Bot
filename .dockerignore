@@ -1,0 +1,35 @@
+# Version control
+.git/
+.gitignore
+.gitattributes
+
+# Local virtual environments & Python caches
+.venv/
+venv/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment & secrets (never bake secrets into the image)
+.env
+.env.*
+
+# Logs & OS metadata
+*.log
+.DS_Store
+Thumbs.db
+
+# Non-runtime workspace files (tests, offline evals, docs, Docker defs)
+tests/
+evals/
+README.md
+Dockerfile
+.dockerignore
+compose.yaml
+docker-compose.yml
