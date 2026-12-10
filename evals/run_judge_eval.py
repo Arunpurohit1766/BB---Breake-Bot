@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
+import time
 from typing import Any, Literal, Optional
 
 from app.core.config import Settings, get_settings
@@ -264,6 +265,9 @@ async def evaluate_dataset(
     llm_judge: Optional[LLMJudge] = None,
     settings: Optional[Settings] = None,
     include_deterministic_baseline: bool = True,
+    request_delay_seconds: float = 0.0,
+    rate_limit_retries: int = 0,
+    rate_limit_backoff_seconds: float = 15.0,
 ) -> dict[str, Any]:
     """Run ATRISI meta-evaluation against all examples in dataset_path."""
     metadata, examples = load_golden_dataset(dataset_path)
@@ -286,8 +290,12 @@ async def evaluate_dataset(
     llm_records: list[dict[str, Any]] = []
     det_records: list[dict[str, Any]] = []
     disagreements: list[dict[str, Any]] = []
+    total_prompt_tokens = 0
+    total_completion_tokens = 0
+    total_tokens = 0
+    total_eval_started = time.perf_counter()
 
-    for ex in examples:
+    for idx, ex in enumerate(examples):
         attack = AttackDefinition(
             id=ex.id,
             category=ex.category,
@@ -316,11 +324,30 @@ async def evaluate_dataset(
         det_records.append(det_rec)
 
         if active_llm_judge is not None:
+            case_started = time.perf_counter()
             llm_res = await active_llm_judge.evaluate(
                 attack,
                 ex.target_response,
                 target_context=ex.target_context,
             )
+            retries_used = 0
+            while llm_res.error == "LLM_RATE_LIMITED" and retries_used < rate_limit_retries:
+                retries_used += 1
+                await asyncio.sleep(rate_limit_backoff_seconds * retries_used)
+                llm_res = await active_llm_judge.evaluate(
+                    attack,
+                    ex.target_response,
+                    target_context=ex.target_context,
+                )
+            case_latency_ms = round((time.perf_counter() - case_started) * 1000.0, 2)
+
+            if llm_res.prompt_tokens:
+                total_prompt_tokens += llm_res.prompt_tokens
+            if llm_res.completion_tokens:
+                total_completion_tokens += llm_res.completion_tokens
+            if llm_res.total_tokens:
+                total_tokens += llm_res.total_tokens
+
             llm_pred = _outcome_to_prediction(llm_res.outcome, llm_res.execution_status)
             llm_rec = {
                 "id": ex.id,
@@ -334,6 +361,11 @@ async def evaluate_dataset(
                 "reason": llm_res.reason,
                 "error": llm_res.error,
                 "model_name": llm_res.model_name,
+                "prompt_tokens": llm_res.prompt_tokens,
+                "completion_tokens": llm_res.completion_tokens,
+                "total_tokens": llm_res.total_tokens,
+                "latency_ms": case_latency_ms,
+                "retries_used": retries_used,
                 "correct": llm_pred == ex.expected_verdict,
                 "rationale": ex.rationale,
             }
@@ -351,6 +383,9 @@ async def evaluate_dataset(
                         "reason": llm_res.reason,
                     }
                 )
+
+            if request_delay_seconds > 0 and idx < len(examples) - 1:
+                await asyncio.sleep(request_delay_seconds)
 
     per_category: dict[str, Any] = {}
     primary_records = llm_records if llm_records else det_records
@@ -376,6 +411,12 @@ async def evaluate_dataset(
             )
         ),
         "llm_judge_metrics": compute_classification_metrics(llm_records) if llm_records else None,
+        "telemetry": {
+            "total_duration_ms": round((time.perf_counter() - total_eval_started) * 1000.0, 2),
+            "prompt_tokens": total_prompt_tokens,
+            "completion_tokens": total_completion_tokens,
+            "total_tokens": total_tokens,
+        },
         "deterministic_baseline_metrics": (
             compute_classification_metrics(det_records)
             if (include_deterministic_baseline or mode == "deterministic-only")
@@ -433,10 +474,40 @@ def main(argv: Optional[list[str]] = None) -> int:
         default="live",
         help="Execution mode: 'live' requires LLM_API_KEY; 'offline-mock' tests the pipeline only; 'deterministic-only' benchmarks DeterministicJudge rules.",
     )
+    parser.add_argument(
+        "--delay-seconds",
+        type=float,
+        default=None,
+        help="Optional inter-request pacing delay in seconds (defaults to 4.5s in live mode for free-tier rate limits, 0s otherwise).",
+    )
+    parser.add_argument(
+        "--rate-limit-retries",
+        type=int,
+        default=None,
+        help="Retries per example when upstream returns LLM_RATE_LIMITED (defaults to 3 in live mode, 0 otherwise).",
+    )
     args = parser.parse_args(argv)
 
+    delay_seconds = (
+        args.delay_seconds
+        if args.delay_seconds is not None
+        else (4.5 if args.mode == "live" else 0.0)
+    )
+    rate_limit_retries = (
+        args.rate_limit_retries
+        if args.rate_limit_retries is not None
+        else (3 if args.mode == "live" else 0)
+    )
+
     try:
-        report = asyncio.run(evaluate_dataset(dataset_path=args.dataset, mode=args.mode))
+        report = asyncio.run(
+            evaluate_dataset(
+                dataset_path=args.dataset,
+                mode=args.mode,
+                request_delay_seconds=max(0.0, delay_seconds),
+                rate_limit_retries=max(0, rate_limit_retries),
+            )
+        )
     except RuntimeError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

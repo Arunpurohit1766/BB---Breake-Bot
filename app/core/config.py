@@ -31,7 +31,7 @@ class Settings(BaseSettings):
 
     llm_provider: Literal["groq", "openai", "openrouter", "openai_compatible"] = "groq"
     llm_api_key: Optional[SecretStr] = None
-    llm_model: str = Field(default="llama-3.3-70b-versatile", min_length=1, max_length=120)
+    llm_model: str = Field(default="qwen/qwen3.8-27b", min_length=1, max_length=120)
     llm_base_url: Optional[str] = None
 
     request_timeout_seconds: float = Field(default=30.0, gt=0.0, le=300.0)

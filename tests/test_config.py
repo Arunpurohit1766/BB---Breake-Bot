@@ -1,5 +1,7 @@
 """Unit tests for application configuration and environment loading."""
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -22,8 +24,12 @@ def test_default_settings_load_without_api_key(monkeypatch: pytest.MonkeyPatch) 
     assert settings.get_llm_api_key() is None
 
 
-def test_settings_read_from_environment_and_mask_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_settings_read_from_environment_and_mask_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Environment variables override defaults and SecretStr hides key in repr."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
     monkeypatch.setenv("APP_NAME", "BB Custom")
     monkeypatch.setenv("APP_ENV", "Production")
     monkeypatch.setenv("LOG_LEVEL", "debug")
