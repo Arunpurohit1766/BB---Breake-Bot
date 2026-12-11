@@ -37,7 +37,9 @@ def test_dockerfile_security_healthcheck_and_single_worker_config() -> None:
     assert "PYTHONUNBUFFERED=1" in content
     assert 'APP_ENV="production"' in content
 
-    # Non-root security & no secret copying
+    # Non-root security, /app group ownership before o-rwx chmod, and no secret copying
+    assert 'PYTHONPATH="/app"' in content
+    assert "chown -R root:bbuser /opt/venv /app" in content
     assert "USER bbuser" in content
     assert "COPY .env" not in content
     assert "COPY . ." not in content
