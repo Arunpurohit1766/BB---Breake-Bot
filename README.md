@@ -2,6 +2,8 @@
 
 **Autonomous AI Security & Regression Testing Lab**
 
+**Live App:** [https://bb-breake-bot.onrender.com](https://bb-breake-bot.onrender.com) *(Render free tier — first request after 15 min idle takes ~30–60s to wake up)*
+
 BB — Break Bot is a modular security testing platform for AI chatbots. It runs curated and mutated adversarial attacks against chatbot targets, evaluates responses through a hybrid deterministic + LLM-as-a-Judge pipeline, proposes non-destructive prompt hardening patches paired with deterministic input/output guardrails, re-verifies fixes head-to-head, streams live execution over Server-Sent Events (SSE), and exports standalone `test_bot_security.py` CI regression suites.
 
 > **Status Note (Part 11–12 + Live Groq Validation):** All `132` automated regression, SSRF, scanner, remediation, frontend, E2E workflow, and Docker configuration tests pass, **and live Groq `LLMJudge` ATRISI meta-evaluation (`qwen/qwen3.8-27b`) is verified (`30/30` decisive predictions, `TP=15`, `FP=0`, `TN=15`, `FN=0`, Precision `1.0`, Recall `1.0`, F1 `1.0`, Accuracy `1.0`)**.
